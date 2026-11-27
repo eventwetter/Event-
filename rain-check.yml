@@ -12,9 +12,15 @@ concurrency:
   group: rain-check
   cancel-in-progress: false
 
+# actions: write wird nur für den letzten Schritt gebraucht (Workflow aktiv halten)
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # feste Version statt ubuntu-latest, damit der Umstieg auf ein neues Ubuntu nichts unerwartet bricht
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -29,3 +35,12 @@ jobs:
         env:
           FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
         run: python check_rain.py
+
+      # GitHub schaltet zeitgesteuerte Workflows nach 60 Tagen ohne Änderung im Repo ab.
+      # Bei jedem Lauf wieder "aktivieren" hält ihn am Leben. Ein Fehler hier
+      # markiert den Regen-Check nie als fehlgeschlagen (|| true).
+      - name: Workflow aktiv halten
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/rain-check.yml/enable" || true
